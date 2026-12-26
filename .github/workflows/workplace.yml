@@ -1,0 +1,92 @@
+  name: Update VN_HR_Payroll Workplace
+
+  on:
+    push:
+      branches:
+        - workplace
+
+  jobs:
+    update:
+      runs-on: ubuntu-latest
+
+      steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+
+      - name: Deploy vn_hr_payroll to Server
+        uses: appleboy/ssh-action@master
+        with:
+          host: ${{ secrets.WORKPLACE_HOST }}
+          username: ${{ secrets.WORKPLACE_USERNAME }}
+          key: ${{ secrets.WORKPLACE_SSH_KEY }}
+          script_stop: true
+          script: |
+            # The clone stays OUTSIDE the addons path; only the modules are copied in
+            REPO_URL=https://github.com/IntelliSync-data/vn_hr_payroll.git
+            REPO_DIR=/home/ubuntu/repos/vn_hr_payroll
+            if [ ! -d $REPO_DIR/.git ]; then
+              mkdir -p /home/ubuntu/repos
+              git clone --branch workplace "$REPO_URL" $REPO_DIR
+            else
+              sudo -u ubuntu bash -c "cd $REPO_DIR && git remote set-url origin $REPO_URL && git fetch origin && git reset --hard origin/workplace"
+            fi
+
+            # Sync each module into custom_addons (including deletions).
+            # default_user_groups is not used on Workplace.
+            for mod in contract_advance vn_hr_payroll; do
+              sudo mkdir -p /home/ubuntu/custom_addons/$mod
+              sudo rsync -a --delete --delete-excluded --exclude='__pycache__' \
+                $REPO_DIR/$mod/ /home/ubuntu/custom_addons/$mod/
+              sudo chown -R ubuntu:ubuntu /home/ubuntu/custom_addons/$mod
+            done
+
+      - name: Update vn_hr_payroll Module
+        uses: appleboy/ssh-action@master
+        with:
+          host: ${{ secrets.WORKPLACE_HOST }}
+          username: ${{ secrets.WORKPLACE_USERNAME }}
+          key: ${{ secrets.WORKPLACE_SSH_KEY }}
+          script: |
+            # -u FIRST: a new version may change columns; any other command that
+            # loads the registry before -u can fail on them
+            echo "Updating contract_advance, vn_hr_payroll..."
+            sudo -u ubuntu /home/ubuntu/odoo-venv/bin/python /home/ubuntu/odoo18/odoo-bin -c /etc/odoo/odoo.conf -d ${{ secrets.WORKPLACE_DB_NAME }} -u contract_advance,vn_hr_payroll --stop-after-init --no-http
+            if [ $? -ne 0 ]; then
+              echo "Module update FAILED"
+              exit 1
+            fi
+
+            echo "Updating apps list..."
+            echo "env['ir.module.module'].update_list(); env.cr.commit()" | sudo -u ubuntu /home/ubuntu/odoo-venv/bin/python /home/ubuntu/odoo18/odoo-bin shell -c /etc/odoo/odoo.conf -d ${{ secrets.WORKPLACE_DB_NAME }} --no-http
+            if [ $? -ne 0 ]; then
+              echo "update_list() FAILED"
+              exit 1
+            fi
+
+      - name: Restart Odoo Service
+        uses: appleboy/ssh-action@master
+        with:
+          host: ${{ secrets.WORKPLACE_HOST }}
+          username: ${{ secrets.WORKPLACE_USERNAME }}
+          key: ${{ secrets.WORKPLACE_SSH_KEY }}
+          script: |
+            sudo systemctl restart odoo
+
+      - name: Verify Odoo Service
+        uses: appleboy/ssh-action@master
+        with:
+          host: ${{ secrets.WORKPLACE_HOST }}
+          username: ${{ secrets.WORKPLACE_USERNAME }}
+          key: ${{ secrets.WORKPLACE_SSH_KEY }}
+          script: |
+            sleep 5
+            if sudo systemctl is-active --quiet odoo; then
+              echo "Odoo restarted successfully"
+            else
+              echo "Odoo failed to restart"
+              echo "=== systemctl status ==="
+              sudo systemctl status odoo --no-pager
+              echo "=== Last 50 lines of Odoo log ==="
+              sudo journalctl -u odoo -n 50 --no-pager
+              exit 1
+            fi

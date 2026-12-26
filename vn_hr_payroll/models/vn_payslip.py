@@ -587,41 +587,20 @@ class VnPayslip(models.Model):
             raise UserError(_('Timesheet module is not installed. Cannot fetch timesheet hours.'))
             
         # Get timesheet entries for this employee within the payslip period
+        # Loại trừ task "Time Off" do Odoo tự tạo khi approve leave
         domain = [
             ('employee_id', '=', self.employee_id.id),
             ('date', '>=', self.date_from),
             ('date', '<=', self.date_to),
+            ('task_id.name', '!=', 'Time Off'),
         ]
-        
+
         # Use timesheet.line model if it exists
         if self.env['ir.model'].sudo().search([('model', '=', 'account.analytic.line')]):
             timesheet_lines = self.env['account.analytic.line'].search(domain)
+            total_hours = sum(timesheet_lines.mapped('unit_amount'))
 
-            # Lấy danh sách ngày nghỉ có lương (leave) để loại trừ
-            leave_dates = set()
-            if self.employee_id and 'hr.leave' in self.env:
-                leave_records = self.env['hr.leave'].search([
-                    ('employee_id', '=', self.employee_id.id),
-                    ('state', '=', 'validate'),
-                    ('date_from', '>=', self.date_from),
-                    ('date_to', '<=', self.date_to),
-                ])
-                for leave in leave_records:
-                    # Collect tất cả ngày trong khoảng leave
-                    leave_date = leave.date_from.date() if hasattr(leave.date_from, 'date') else leave.date_from
-                    leave_date_to = leave.date_to.date() if hasattr(leave.date_to, 'date') else leave.date_to
-                    current = leave_date
-                    while current <= leave_date_to:
-                        leave_dates.add(current)
-                        current += timedelta(days=1)
-
-            # Chỉ tính giờ những ngày không phải ngày nghỉ
-            total_hours = sum(
-                line.unit_amount for line in timesheet_lines
-                if (line.date.date() if hasattr(line.date, 'date') else line.date) not in leave_dates
-            )
-
-            _logger.info(f'total_hours (excluding leave days): {total_hours}, leave_dates: {leave_dates}')
+            _logger.info(f'total_hours (excluding Time Off tasks): {total_hours}')
             wage_type = self.contract_id.wage_type if hasattr(self.contract_id, 'wage_type') else 'monthly'
             if wage_type == 'hourly':
                 self.worked_hours = total_hours

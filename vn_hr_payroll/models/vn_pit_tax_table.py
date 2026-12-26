@@ -31,21 +31,6 @@ class VnPitTaxTable(models.Model):
         for record in self:
             if record.income_from >= record.income_to and record.income_to < float('inf'):
                 raise ValidationError(_('Income From must be less than Income To'))
-            
-            # Check for overlapping ranges (dùng strict overlap, không tính liền kề)
-            overlaps = self.search([
-                ('id', '!=', record.id),
-                '|',
-                '&', ('income_from', '<', record.income_to), ('income_to', '>', record.income_from),
-                '&', ('income_from', '<', record.income_to), ('income_to', '>', record.income_from),
-            ])
-            # Lọc thêm - chỉ overlap thật sự (không tính trường hợp liền kề như 5M-5M)
-            real_overlaps = overlaps.filtered(
-                lambda r: r.income_from < record.income_to and r.income_to > record.income_from
-                and not (r.income_to == record.income_from or r.income_from == record.income_to)
-            )
-            if real_overlaps:
-                raise ValidationError(_('Tax brackets cannot overlap with existing brackets'))
     
     @api.constrains('tax_rate')
     def _check_tax_rate(self):
