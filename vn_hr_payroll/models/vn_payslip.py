@@ -37,22 +37,24 @@ class VnPayslip(models.Model):
     is_freelancer = fields.Boolean(string='Is Freelancer', compute='_compute_is_freelancer', store=True)
     is_hourly = fields.Boolean(string='Is Hourly', compute='_compute_is_hourly', store=True)
 
-    @api.depends('contract_id', 'contract_id.vn_structure_type_id')
+    def _vn_type_code(self):
+        """Code of the contract's VN structure type (FREELANCER, SECOND_JOB...):
+        renaming or translating the type does not change how it is paid."""
+        self.ensure_one()
+        return (self.contract_id.vn_structure_type_id.code or '').strip().upper()
+
+    @api.depends('contract_id', 'contract_id.vn_structure_type_id', 'contract_id.vn_structure_type_id.code')
     def _compute_is_freelancer(self):
         for payslip in self:
-            if payslip.contract_id and payslip.contract_id.vn_structure_type_id:
-                payslip.is_freelancer = payslip.contract_id.vn_structure_type_id.name == 'Freelancer/Contractor'
-            else:
-                payslip.is_freelancer = False
+            payslip.is_freelancer = payslip._vn_type_code() == 'FREELANCER'
 
-    @api.depends('contract_id', 'contract_id.vn_structure_type_id')
+    @api.depends('contract_id', 'contract_id.vn_structure_type_id', 'contract_id.vn_structure_type_id.code',
+                 'contract_id.vn_structure_type_id.name')
     def _compute_is_hourly(self):
         for payslip in self:
-            if payslip.contract_id and payslip.contract_id.vn_structure_type_id:
-                structure_name = payslip.contract_id.vn_structure_type_id.name
-                payslip.is_hourly = structure_name in ['Freelancer/Contractor', 'Hourly'] or 'Hourly' in structure_name
-            else:
-                payslip.is_hourly = False
+            stype = payslip.contract_id.vn_structure_type_id
+            payslip.is_hourly = bool(stype) and (
+                payslip._vn_type_code() in ('FREELANCER', 'HOURLY') or 'Hourly' in (stype.name or ''))
     
     date_from = fields.Date(string='Date From', required=True,
                            default=lambda self: fields.Date.today().replace(day=1))
@@ -192,11 +194,8 @@ class VnPayslip(models.Model):
                 payslip.total_insurance_company = 0.0
                 continue
                 
-            # Skip insurance calculation for freelancers and second job
-            is_second_job = False
-            if payslip.contract_id.structure_type_id:
-                is_second_job = payslip.contract_id.vn_structure_type_id.name == 'Second Job'
-                
+            # no insurance for freelancers and second jobs
+            is_second_job = payslip._vn_type_code() == 'SECOND_JOB'
             if payslip.is_freelancer or is_second_job:
                 payslip.si_employee = 0.0
                 payslip.hi_employee = 0.0
@@ -299,22 +298,6 @@ class VnPayslip(models.Model):
             # Calculate PIT using tax table
             payslip.pit = self.env['vn.pit.tax.table'].calculate_tax(taxable_income)
     
-    @api.model
-    def compute_pit(self, taxable_income, config):
-        """Compute PIT based on taxable income and tax brackets"""
-        # Find the applicable tax bracket
-        tax_table = self.env['vn.pit.tax.table'].search([], order='income_from')
-        
-        # Iterate through tax brackets to find the applicable one
-        for bracket in tax_table:
-            if taxable_income >= bracket.income_from and taxable_income <= bracket.income_to:
-                # Calculate PIT
-                pit = (taxable_income - bracket.income_from) * bracket.tax_rate / 100
-                return pit
-        
-        # If no applicable tax bracket is found, return 0
-        return 0.0
-    
     @api.depends('gross_wage', 'total_insurance_employee', 'pit', 'contract_id')
     def _compute_net_income(self):
         for payslip in self:
@@ -369,8 +352,13 @@ class VnPayslip(models.Model):
         return self.write({'state': 'verify'})
     
     def action_payslip_done(self):
-        if not self.line_ids:
-            self._generate_payslip_lines()
+        negative = self.filtered(lambda p: p.net_income < 0)
+        if negative:
+            raise UserError(_('Net income is negative on %s: check the union fee, allowances '
+                              'and worked days before confirming.', ', '.join(negative.mapped('name'))))
+        for payslip in self:
+            if not payslip.line_ids:
+                payslip._generate_payslip_lines()
         return self.write({'state': 'done'})
     
     def action_payslip_cancel(self):
@@ -701,6 +689,11 @@ class VnPayslip(models.Model):
             payslip._compute_pit()
             payslip._compute_net_income()
             payslip._generate_payslip_lines()
+            if payslip.net_income < 0:
+                # kept for the accountant to look at; it cannot be confirmed like this
+                payslip.message_post(body=_(
+                    'Net income is negative (%s VND): check the union fee, allowances and worked days.',
+                    '{:,.0f}'.format(payslip.net_income)))
         return True
         
     def action_payslip_preview_payslip(self):
@@ -866,9 +859,3 @@ class VnPayslipLine(models.Model):
     code = fields.Char(string='Code', required=True)
     amount = fields.Float(string='Amount')
     sequence = fields.Integer(string='Sequence', default=10)
-    
-    @api.constrains('amount')
-    def _check_amount(self):
-        for line in self:
-            if line.code == 'NET' and line.amount < 0:
-                raise ValidationError(_("Net income cannot be negative"))

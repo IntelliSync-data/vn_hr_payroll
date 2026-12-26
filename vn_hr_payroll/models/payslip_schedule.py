@@ -6,7 +6,13 @@ from datetime import datetime, timedelta
 from dateutil.relativedelta import relativedelta
 import logging
 
+import pytz
+
 _logger = logging.getLogger(__name__)
+
+VN_TZ = 'Asia/Ho_Chi_Minh'
+# hour (Viet Nam time) the daily job runs at
+CRON_HOUR = 1
 
 
 class PayslipSchedule(models.Model):
@@ -27,7 +33,8 @@ class PayslipSchedule(models.Model):
         ('current_month', 'Current Month'),
     ], string='Payslip Period', required=True, default='previous_month',
        help='Previous Month: Generate payslip for the month before generation date.\n'
-            'Current Month: Generate payslip for the same month as generation date.')
+            'Current Month: Generate payslip for the same month as generation date.\n'
+            'Used by the daily job and by the Generate Now button (Viet Nam date).')
     description = fields.Text(string='Description')
     employee_ids = fields.Many2many(
         'hr.employee',
@@ -71,9 +78,8 @@ class PayslipSchedule(models.Model):
 
     @api.depends('day_of_month', 'last_generated_date')
     def _compute_next_generation_date(self):
+        today = self._vn_today()
         for schedule in self:
-            today = fields.Date.today()
-
             if schedule.last_generated_date:
                 # Next month from last generated date
                 base_date = schedule.last_generated_date + relativedelta(months=1)
@@ -110,34 +116,36 @@ class PayslipSchedule(models.Model):
             if schedule.day_of_month < 1 or schedule.day_of_month > 31:
                 raise ValidationError(_('Day of month must be between 1 and 31.'))
 
+    @api.model
+    def _vn_today(self):
+        """Today in Viet Nam: the server clock is UTC, 7 hours behind."""
+        return datetime.now(pytz.utc).astimezone(pytz.timezone(VN_TZ)).date()
+
+    def _get_period(self, ref_date):
+        """Payslip period of this schedule for a run on ref_date:
+        the month before it, or its own month."""
+        self.ensure_one()
+        first = ref_date.replace(day=1)
+        if self.payslip_period_type == 'current_month':
+            return first, first + relativedelta(months=1, days=-1)
+        date_from = first - relativedelta(months=1)
+        return date_from, first - timedelta(days=1)
+
     def action_generate_payslips(self, manual=True):
-        """Generate payslips for all employees in this schedule
+        """Generate the payslips of this schedule's period (Payslip Period).
 
         Args:
-            manual (bool): True if triggered by "Generate Now" button, False if triggered by cron
+            manual (bool): True for the "Generate Now" button, False for the daily job.
+                Only the job moves the schedule on (Last/Next Generation Date):
+                a manual run never makes the job skip a period.
         """
         self.ensure_one()
 
         if not self.employee_ids:
             raise UserError(_('Please select at least one employee.'))
 
-        # Calculate payslip period
-        today = fields.Date.today()
-
-        if manual:
-            # Generate Now: Always generate for current month
-            date_from = today.replace(day=1)  # First day of current month
-            date_to = (date_from + relativedelta(months=1)) - timedelta(days=1)  # Last day of current month
-        else:
-            # Cron auto-generation: Use payslip_period_type
-            if self.payslip_period_type == 'current_month':
-                # Generate for current month
-                date_from = today.replace(day=1)  # First day of current month
-                date_to = (date_from + relativedelta(months=1)) - timedelta(days=1)  # Last day of current month
-            else:
-                # Generate for previous month
-                date_to = today.replace(day=1) - timedelta(days=1)  # Last day of previous month
-                date_from = date_to.replace(day=1)  # First day of previous month
+        today = self._vn_today()
+        date_from, date_to = self._get_period(today)
 
         generated_payslips = self.env['vn.payslip']
         skipped_employees = []
@@ -181,17 +189,18 @@ class PayslipSchedule(models.Model):
             }
 
             try:
-                payslip = self.env['vn.payslip'].create(payslip_vals)
-                # Compute payslip lines
-                payslip.compute_sheet()
+                # an employee that fails leaves nothing behind and does not stop the others
+                with self.env.cr.savepoint():
+                    payslip = self.env['vn.payslip'].create(payslip_vals)
+                    payslip.compute_sheet()
                 generated_payslips |= payslip
                 _logger.info(f'Generated payslip {payslip.name} for employee {employee.name}')
             except Exception as e:
                 skipped_employees.append(f"{employee.name} (error: {str(e)})")
                 _logger.error(f'Failed to generate payslip for {employee.name}: {str(e)}')
 
-        # Update last generated date
-        self.last_generated_date = fields.Date.today()
+        if not manual:
+            self.last_generated_date = today
 
         # Prepare notification message
         message = _('Generated %d payslip(s) successfully.') % len(generated_payslips)
@@ -227,7 +236,7 @@ class PayslipSchedule(models.Model):
     @api.model
     def cron_generate_payslips(self):
         """Cron job to automatically generate payslips based on schedule"""
-        today = fields.Date.today()
+        today = self._vn_today()
 
         # Find all active schedules that need to generate today
         schedules = self.search([
@@ -240,9 +249,23 @@ class PayslipSchedule(models.Model):
         for schedule in schedules:
             try:
                 _logger.info(f'Cron: Generating payslips for schedule {schedule.name}')
-                schedule.action_generate_payslips(manual=False)
+                with self.env.cr.savepoint():
+                    schedule.action_generate_payslips(manual=False)
             except Exception as e:
                 _logger.error(f'Cron: Failed to generate payslips for schedule {schedule.name}: {str(e)}')
+
+    @api.model
+    def _schedule_cron(self):
+        """Run the daily job at CRON_HOUR:00 Viet Nam time (called on install and upgrade)."""
+        cron = self.env.ref('vn_hr_payroll.ir_cron_payslip_schedule_generate', raise_if_not_found=False)
+        if not cron:
+            return
+        tz = pytz.timezone(VN_TZ)
+        now = datetime.now(tz)
+        nextcall = now.replace(hour=CRON_HOUR, minute=0, second=0, microsecond=0)
+        if nextcall <= now:
+            nextcall += timedelta(days=1)
+        cron.sudo().write({'nextcall': nextcall.astimezone(pytz.utc).replace(tzinfo=None)})
 
     def action_view_payslips(self):
         """View all payslips generated by this schedule"""

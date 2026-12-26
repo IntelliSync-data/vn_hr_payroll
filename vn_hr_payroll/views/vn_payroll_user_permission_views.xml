@@ -21,9 +21,9 @@
                             </group>
                             <group>
                                 <field name="can_view_freelancer_tax"/>
-                                <field name="can_view_structures"/>
-                                <field name="can_view_rule_categories"/>
-                                <field name="can_view_rules"/>
+                                <field name="can_view_structures" invisible="1"/>
+                                <field name="can_view_rule_categories" invisible="1"/>
+                                <field name="can_view_rules" invisible="1"/>
                             </group>
                         </group>
                     </sheet>
@@ -44,9 +44,9 @@
                     <field name="can_view_pit_table" widget="boolean_toggle"/>
                     <field name="can_view_structure_types" widget="boolean_toggle"/>
                     <field name="can_view_freelancer_tax" widget="boolean_toggle"/>
-                    <field name="can_view_structures" widget="boolean_toggle"/>
-                    <field name="can_view_rule_categories" widget="boolean_toggle"/>
-                    <field name="can_view_rules" widget="boolean_toggle"/>
+                    <field name="can_view_structures" widget="boolean_toggle" column_invisible="1"/>
+                    <field name="can_view_rule_categories" widget="boolean_toggle" column_invisible="1"/>
+                    <field name="can_view_rules" widget="boolean_toggle" column_invisible="1"/>
                 </list>
             </field>
         </record>

@@ -28,10 +28,11 @@ class HrContract(models.Model):
                                help='Total allowances amount in VND')
     vn_insurance_wage = fields.Float(string='Insurance Wage', default=0.0,
                                    help='Wage used for insurance contribution calculation')
-    vn_personal_deduction = fields.Float(string='Personal Deduction', default=11000000,
-                                       help='Personal tax deduction amount in VND')
-    vn_dependant_deduction = fields.Float(string='Dependant Deduction', default=4400000,
-                                        help='Deduction amount per dependant in VND')
+    # the same for everyone by law: taken from Payroll Settings, changed there only
+    vn_personal_deduction = fields.Float(string='Personal Deduction', compute='_compute_vn_standard_deductions',
+                                       help='Personal tax deduction in VND, from Payroll Settings')
+    vn_dependant_deduction = fields.Float(string='Dependant Deduction', compute='_compute_vn_standard_deductions',
+                                        help='Deduction per dependant in VND, from Payroll Settings')
     vn_number_of_dependants = fields.Integer(string='Number of Dependants', default=0,
                                            help='Number of dependants for tax calculation')
     vn_union_fee = fields.Float(string='Union Fee', default=0.0,
@@ -45,6 +46,12 @@ class HrContract(models.Model):
                                     compute='_compute_vn_deductions',
                                     help='Total deduction including personal and dependants')
     
+    def _compute_vn_standard_deductions(self):
+        config = self.env['vn.payroll.config'].sudo().get_config()
+        for contract in self:
+            contract.vn_personal_deduction = config.vn_personal_deduction
+            contract.vn_dependant_deduction = config.vn_dependant_deduction
+
     @api.depends('vn_personal_deduction', 'vn_dependant_deduction', 'vn_number_of_dependants')
     def _compute_vn_deductions(self):
         for contract in self:

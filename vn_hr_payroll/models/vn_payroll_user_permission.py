@@ -34,12 +34,12 @@ class VnPayrollUserPermission(models.Model):
             res.update(self._get_permissions_from_groups(user))
         return res
 
-    @api.model
-    def create(self, vals):
-        """Override create to sync groups when creating permission record"""
-        record = super().create(vals)
-        record._sync_user_groups()
-        return record
+    @api.model_create_multi
+    def create(self, vals_list):
+        """Override create to sync groups when creating permission records"""
+        records = super().create(vals_list)
+        records._sync_user_groups()
+        return records
 
     def write(self, vals):
         """Override write to sync groups when updating permissions"""
@@ -178,14 +178,3 @@ class VnPayrollUserPermission(models.Model):
                     self.sudo().create(perms)
 
         return super().search_read(domain=domain, fields=fields, offset=offset, limit=limit, order=order)
-
-    @api.model
-    def get_or_create_for_user(self, user_id):
-        """Get or create permission record for a user"""
-        permission = self.search([('user_id', '=', user_id)], limit=1)
-        if not permission:
-            user = self.env['res.users'].browse(user_id)
-            perms = self._get_permissions_from_groups(user)
-            perms['user_id'] = user_id
-            permission = self.create(perms)
-        return permission

@@ -76,7 +76,8 @@
                   parent="menu_vn_hr_payroll_configuration"
                   action="action_vnpayroll_payroll_structure"
                   groups="vn_hr_payroll.group_vn_payroll_user_structures"
-                  sequence="40"/>
+                  sequence="40"
+                  active="False"/>
 
         <!-- Salary Rule Categories -->
         <record id="action_vnpayroll_salary_rule_category" model="ir.actions.act_window">
@@ -89,7 +90,8 @@
                   parent="menu_vn_hr_payroll_configuration"
                   action="action_vnpayroll_salary_rule_category"
                   groups="vn_hr_payroll.group_vn_payroll_user_rule_categories"
-                  sequence="50"/>
+                  sequence="50"
+                  active="False"/>
 
         <!-- Salary Rules -->
         <record id="action_vnpayroll_salary_rule" model="ir.actions.act_window">
@@ -102,7 +104,8 @@
                   parent="menu_vn_hr_payroll_configuration"
                   action="action_vnpayroll_salary_rule"
                   groups="vn_hr_payroll.group_vn_payroll_user_rules"
-                  sequence="60"/>
+                  sequence="60"
+                  active="False"/>
 
         <!-- User Management Menu (Only for Managers) -->
         <menuitem id="menu_vn_hr_payroll_user_management"

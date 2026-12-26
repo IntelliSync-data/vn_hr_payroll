@@ -8,7 +8,7 @@
             <field name="arch" type="xml">
                 <form string="Payslip Schedule">
                     <header>
-                        <button name="action_generate_payslips" type="object" string="Generate Now" class="oe_highlight" confirm="Generate payslips for all employees now?"/>
+                        <button name="action_generate_payslips" type="object" string="Generate Now" class="oe_highlight" confirm="Generate the payslips of this schedule's period (Payslip Period) for all its employees now?"/>
                         <field name="active" widget="boolean_toggle"/>
                     </header>
                     <sheet>

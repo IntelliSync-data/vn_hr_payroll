@@ -12,4 +12,6 @@
             <field name="active" eval="True"/>
         </record>
     </data>
+    <!-- outside noupdate: runs on install and on every upgrade -->
+    <function model="vn.payslip.schedule" name="_schedule_cron"/>
 </odoo>

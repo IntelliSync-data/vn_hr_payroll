@@ -502,8 +502,8 @@ msgstr "Số ngày tính lương (Thực tế + Nghỉ có lương)"
 
 #. module: vn_hr_payroll
 #: model:ir.model.fields,help:vn_hr_payroll.field_hr_contract__vn_dependant_deduction
-msgid "Deduction amount per dependant in VND"
-msgstr "Số tiền giảm trừ mỗi người phụ thuộc (VND)"
+msgid "Deduction per dependant in VND, from Payroll Settings"
+msgstr "Số tiền giảm trừ mỗi người phụ thuộc (VND), lấy từ Cài đặt lương"
 
 #. module: vn_hr_payroll
 #: model:ir.model.fields,field_description:vn_hr_payroll.field_vnpayroll_payroll_structure_type__default_struct_id
@@ -1077,8 +1077,21 @@ msgstr "Thu Nhập Ròng"
 #. module: vn_hr_payroll
 #. odoo-python
 #: code:addons/vn_hr_payroll/models/vn_payslip.py:0
-msgid "Net income cannot be negative"
-msgstr "Thu nhập ròng không thể âm"
+msgid ""
+"Net income is negative on %s: check the union fee, allowances and worked "
+"days before confirming."
+msgstr ""
+"Thực nhận đang âm ở %s: kiểm tra phí công đoàn, phụ cấp và ngày công trước "
+"khi xác nhận."
+
+#. module: vn_hr_payroll
+#. odoo-python
+#: code:addons/vn_hr_payroll/models/vn_payslip.py:0
+msgid ""
+"Net income is negative (%s VND): check the union fee, allowances and worked "
+"days."
+msgstr ""
+"Thực nhận đang âm (%s VND): kiểm tra phí công đoàn, phụ cấp và ngày công."
 
 #. module: vn_hr_payroll
 #. odoo-python
@@ -1390,8 +1403,8 @@ msgstr "Thuế Thu Nhập Cá Nhân"
 
 #. module: vn_hr_payroll
 #: model:ir.model.fields,help:vn_hr_payroll.field_hr_contract__vn_personal_deduction
-msgid "Personal tax deduction amount in VND"
-msgstr "Số tiền giảm trừ thuế bản thân (VND)"
+msgid "Personal tax deduction in VND, from Payroll Settings"
+msgstr "Số tiền giảm trừ bản thân (VND), lấy từ Cài đặt lương"
 
 #. module: vn_hr_payroll
 #: model_terms:ir.ui.view,arch_db:vn_hr_payroll.vn_payslip_view_form

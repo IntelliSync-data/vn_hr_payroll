@@ -3,7 +3,6 @@
 from odoo import models, fields, api, _
 from odoo.exceptions import ValidationError
 from odoo.http import request
-from datetime import timedelta
 import uuid
 
 class VnPayrollConfig(models.Model):
@@ -348,22 +347,6 @@ Private download (LOGIN REQUIRED): <a href="{{preview_url}}">View Online</a>
         if not config:
             config = self.create({})
         return config
-
-    def _calculate_working_days(self, date_from, date_to):
-        """Calculate working days (excluding weekends) between two dates"""
-        if not date_from or not date_to:
-            return 0
-
-        working_days = 0
-        current_date = date_from
-
-        while current_date <= date_to:
-            # 0 = Monday, 6 = Sunday
-            if current_date.weekday() < 5:  # Monday to Friday
-                working_days += 1
-            current_date += timedelta(days=1)
-
-        return working_days
 
     def render_email_template(self, payslip):
         """Render email template with dynamic data (MailChimp style)"""
